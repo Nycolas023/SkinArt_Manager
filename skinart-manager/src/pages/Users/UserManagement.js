@@ -41,10 +41,6 @@ const UserManagement = () => {
   );
 
   // Manipuladores de eventos
-  const handleStatusChange = (userId, newStatus) => {
-    setUsers(users.map(user =>
-      user.id === userId ? { ...user, status: newStatus } : user
-    ));
   };
 
   const handleSaveUser = (e) => {

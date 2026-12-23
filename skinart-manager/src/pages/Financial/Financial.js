@@ -7,7 +7,7 @@ import './Financial.css';
 Chart.register(...registerables);
 
 function Financial({ userRole }) {
-  const [timeRange, setTimeRange] = useState('month');
+  const [timeRange] = useState('month');
   const [financialData, setFinancialData] = useState({
     revenue: 0,
     expenses: 0,
