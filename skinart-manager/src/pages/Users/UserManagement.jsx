@@ -41,7 +41,6 @@ const UserManagement = () => {
   );
 
   // Manipuladores de eventos
-  };
 
   const handleSaveUser = (e) => {
     e.preventDefault();
