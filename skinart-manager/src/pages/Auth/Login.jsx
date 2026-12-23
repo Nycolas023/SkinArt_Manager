@@ -10,28 +10,6 @@ function Login({ onLogin }) {
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
-  // Dados dos usuários de teste
-  const testUsers = [
-    {
-      email: 'admin@studiopiercing.com',
-      password: 'admin123',
-      role: 'admin',
-      name: 'Administrador'
-    },
-    {
-      email: 'tatuador@studiopiercing.com',
-      password: 'tattoo123',
-      role: 'tatuador',
-      name: 'Tatuador Principal'
-    },
-    {
-      email: 'recepcao@studiopiercing.com',
-      password: 'recep123',
-      role: 'recepcao',
-      name: 'Atendente'
-    }
-  ];
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -73,11 +51,6 @@ function Login({ onLogin }) {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleTestLogin = (testUser) => {
-    setEmail(testUser.email);
-    setPassword(testUser.password);
   };
 
   return (
@@ -130,31 +103,8 @@ function Login({ onLogin }) {
           </button>
         </form>
 
-        <div className="test-logins">
-          <h4>Logins de Teste:</h4>
-          
-          <button
-            type="button"
-            className="test-button admin"
-            onClick={() => handleTestLogin(testUsers[0])}
-          >
-            Admin
-          </button>
-          
-          <button
-            type="button"
-            className="test-button tattoo"
-            onClick={() => handleTestLogin(testUsers[1])}
-          >
-            Tatuador
-          </button>
-        </div>
-
         <div className="login-footer">
           <p>© {new Date().getFullYear()} SkinArt Manager</p>
-          <a href="/forgot-password" className="forgot-password">
-            Esqueceu sua senha?
-          </a>
         </div>
       </div>
     </div>
