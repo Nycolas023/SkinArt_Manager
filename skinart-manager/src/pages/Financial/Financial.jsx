@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Bar } from 'react-chartjs-2';
 import { Chart, registerables } from 'chart.js';
+import { apiRequest } from '../../services/api';
 import './Financial.css';
 
 // Registra todos os componentes do Chart.js
@@ -15,6 +16,24 @@ function Financial({ userRole }) {
     commissions: 0,
     transactions: []
   });
+
+  useEffect(() => {
+    let active = true;
+    apiRequest('/Financeiro/ResumoFinanceiro')
+      .then((data) => {
+        if (!active || !data) return;
+        setFinancialData((prev) => ({
+          ...prev,
+          revenue: data.ReceitaTotal ?? 0,
+          expenses: data.Despesas ?? 0,
+          profit: data.Lucro ?? 0,
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Dados fictícios para o gráfico
   const chartData = {

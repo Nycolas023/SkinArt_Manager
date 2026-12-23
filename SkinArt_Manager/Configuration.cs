@@ -2,6 +2,8 @@
 {
     public class Configuration
     {
-        public static string PrivateKey { get; set; } = "7gz-[(zT>xil@*&4-8bhmfskSO]Oef8f";
+        public static string PrivateKey =>
+            Environment.GetEnvironmentVariable("JWT_PRIVATE_KEY")
+            ?? throw new InvalidOperationException("A variável de ambiente JWT_PRIVATE_KEY não está configurada.");
     }
 }

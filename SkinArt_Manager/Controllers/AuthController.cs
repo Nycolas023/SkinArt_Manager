@@ -23,7 +23,7 @@ public class AuthController : ControllerBase
             credenciais.SENHA_USUARIO == usuario.Usuario.SENHA_USUARIO)
         {
             usuario.Token = TokenService.GenerateToken(usuario);
-            return Ok();
+            return Ok(usuario);
         }
 
         return Unauthorized("Usuário ou senha inválidos");
@@ -39,7 +39,7 @@ public class AuthController : ControllerBase
             credenciais.SENHA_USUARIO == usuario.Usuario.SENHA_USUARIO)
         {
             usuario.Token = TokenService.GenerateToken(usuario);
-            return Ok();
+            return Ok(usuario);
         }
 
         return Unauthorized("Usuário ou senha inválidos");

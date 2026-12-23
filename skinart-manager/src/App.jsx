@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { getStoredSession, clearAuthSession } from './services/api';
 import './App.css';
 
 // Componentes
@@ -16,8 +17,9 @@ import Sidebar from './components/Sidebar/Sidebar';
 import Header from './components/Header/Header';
 
 function App() {
-  const [authenticated, setAuthenticated] = useState(false);
-  const [userRole, setUserRole] = useState('');
+  const initialSession = getStoredSession();
+  const [authenticated, setAuthenticated] = useState(Boolean(initialSession.token));
+  const [userRole, setUserRole] = useState(initialSession.role);
 
   const handleLogin = (role) => {
     setAuthenticated(true);
@@ -25,6 +27,7 @@ function App() {
   };
 
   const handleLogout = () => {
+    clearAuthSession();
     setAuthenticated(false);
     setUserRole('');
   };

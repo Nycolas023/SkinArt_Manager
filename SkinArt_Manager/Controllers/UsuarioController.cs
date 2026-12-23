@@ -81,7 +81,7 @@ namespace SkinArt_Manager.Controllers
         [HttpDelete("DeletaUsuario")]
         public async Task<IActionResult> DeletaUsuario(int idUsuario)
         {
-            DeleteUsuarioDTO usuario = new();
+            DeleteUsuarioDTO usuario = new() { ID_USUARIO = idUsuario };
 
             var response = await usuarioService.DeleteUsuario(usuario);
 

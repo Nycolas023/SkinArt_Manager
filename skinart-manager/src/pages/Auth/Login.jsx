@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { apiRequest, setAuthSession } from '../../services/api';
 import './Login.css';
-//import studioLogo from './studio-logo.png'; // Adicione sua imagem na pasta src
 
 function Login({ onLogin }) {
   const [email, setEmail] = useState('');
@@ -37,21 +37,39 @@ function Login({ onLogin }) {
     setError('');
     setIsLoading(true);
 
-    try {
-      // Simulação de autenticação
-      const user = testUsers.find(
-        user => user.email === email && user.password === password
-      );
+    const payload = {
+      LOGIN_USUARIO: email,
+      SENHA_USUARIO: password,
+    };
 
-      if (user) {
-        await new Promise(resolve => setTimeout(resolve, 1000)); // Simula delay de rede
-        onLogin(user.role, user.name);
+    try {
+      let data = null;
+      let role = 'admin';
+
+      try {
+        data = await apiRequest('/Auth/loginAdmin', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        role = 'admin';
+      } catch {
+        data = await apiRequest('/Auth/loginTatuador', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        role = 'tatuador';
+      }
+
+      if (data && data.Token) {
+        const userName = data.Usuario?.NOME_USUARIO || data.Usuario?.LOGIN_USUARIO || email;
+        setAuthSession(data.Token, data.Usuario, role);
+        onLogin(role, userName);
         navigate('/dashboard');
       } else {
-        throw new Error('Credenciais inválidas');
+        throw new Error('Resposta inválida do servidor');
       }
     } catch (err) {
-      setError(err.message || 'Ocorreu um erro durante o login');
+      setError(err.message || 'Usuário ou senha inválidos');
     } finally {
       setIsLoading(false);
     }
@@ -74,13 +92,13 @@ function Login({ onLogin }) {
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="email">E-mail</label>
+            <label htmlFor="email">Usuário / E-mail</label>
             <input
-              type="email"
+              type="text"
               id="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="seu@email.com"
+              placeholder="seu@email.com ou usuário"
               required
             />
           </div>

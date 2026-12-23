@@ -29,3 +29,10 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .thumbs.db
+# API .NET
+bin/
+obj/
+appsettings.Development.json
+appsettings.Production.json
+*.pfx
+*.key

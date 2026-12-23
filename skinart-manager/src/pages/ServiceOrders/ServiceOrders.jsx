@@ -1,254 +1,230 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiRequest } from '../../services/api';
 import './ServiceOrders.css';
 
-function ServiceOrders({ userRole }) {
-  const [orders, setOrders] = useState([
-    {
-      id: 1245,
-      client: 'João Silva',
-      artist: 'Maria Souza',
-      date: '10/05/2023',
-      service: 'Tatuagem de dragão (sessão 2)',
-      value: 800.00,
-      status: 'paid',
-      commission: 320.00,
-      paymentMethod: 'Pix'
-    },
-    {
-      id: 1244,
-      client: 'Ana Oliveira',
-      artist: 'Carlos Lima',
-      date: '09/05/2023',
-      service: 'Tatuagem nas costas (sessão 1)',
-      value: 1200.00,
-      status: 'partial',
-      commission: 480.00,
-      paymentMethod: 'Cartão'
-    },
-    {
-      id: 1243,
-      client: 'Pedro Santos',
-      artist: 'Maria Souza',
-      date: '08/05/2023',
-      service: 'Tatuagem tribal na perna',
-      value: 600.00,
-      status: 'pending',
-      commission: 240.00,
-      paymentMethod: 'Dinheiro'
-    }
-  ]);
-
+function ServiceOrders() {
+  const [orders, setOrders] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [artists, setArtists] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [currentOrder, setCurrentOrder] = useState(null);
-  const [filter, setFilter] = useState('all');
+  const [searchTerm, setSearchTerm] = useState('');
 
-  const filteredOrders = orders.filter(order => {
-    if (filter === 'all') return true;
-    return order.status === filter;
-  });
+  const fetchOrders = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const query = searchTerm ? `?ordem=${encodeURIComponent(searchTerm)}` : '';
+      const data = await apiRequest(`/OrdemServico/ListaOrdemServico${query}`);
+      setOrders(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'Erro ao carregar ordens de serviço');
+    } finally {
+      setLoading(false);
+    }
+  }, [searchTerm]);
 
-  const handleStatusChange = (orderId, newStatus) => {
-    setOrders(orders.map(order => 
-      order.id === orderId ? { ...order, status: newStatus } : order
-    ));
-  };
+  useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
 
-  const handleGenerateReceipt = (orderId) => {
-    // Lógica para gerar recibo (PDF)
-    alert(`Recibo da OS #${orderId} gerado com sucesso!`);
+  useEffect(() => {
+    apiRequest('/Cliente').then((d) => setClients(Array.isArray(d) ? d : [])).catch(() => {});
+    apiRequest('/Agendamento/tatuadores-dropdown').then((d) => setArtists(Array.isArray(d) ? d : [])).catch(() => {});
+  }, []);
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+
+    try {
+      setError('');
+      if (currentOrder) {
+        await apiRequest('/OrdemServico/AtualizaOrdem', {
+          method: 'PUT',
+          body: JSON.stringify({
+            ID_ORDEM_SERVICO: currentOrder.ID_ORDEM_SERVICO,
+            DESCRICAO_SERVICO: formData.get('DESCRICAO_SERVICO'),
+            VALOR: parseFloat(formData.get('VALOR')) || 0,
+            STATUS_SERVICO: formData.get('STATUS_SERVICO'),
+          }),
+        });
+      } else {
+        await apiRequest('/OrdemServico/CriaOrdem', {
+          method: 'POST',
+          body: JSON.stringify({
+            ID_CLIENTE: parseInt(formData.get('ID_CLIENTE'), 10),
+            ID_TATUADOR: parseInt(formData.get('ID_TATUADOR'), 10),
+            DESCRICAO_SERVICO: formData.get('DESCRICAO_SERVICO'),
+            VALOR: parseFloat(formData.get('VALOR')) || 0,
+            STATUS_SERVICO: formData.get('STATUS_SERVICO'),
+          }),
+        });
+      }
+      setShowModal(false);
+      await fetchOrders();
+    } catch (err) {
+      setError(err.message || 'Erro ao salvar ordem de serviço');
+    }
   };
 
   return (
     <div className="service-orders">
       <div className="page-header">
-        <h3>Ordens de Serviço</h3>
-        <div className="actions">
-          <select 
-            className="form-control filter-select"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          >
-            <option value="all">Todas</option>
-            <option value="paid">Pagas</option>
-            <option value="partial">Parciais</option>
-            <option value="pending">Pendentes</option>
-          </select>
-          <button 
-            className="btn btn-primary"
+        <h2>Ordens de Serviço</h2>
+        <div className="header-actions">
+          <input
+            type="text"
+            placeholder="Buscar ordem..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="search-input"
+          />
+          <button
+            className="btn-primary"
             onClick={() => {
               setCurrentOrder(null);
               setShowModal(true);
             }}
           >
-            <i className="fas fa-plus"></i> Nova OS
+            + Nova Ordem
           </button>
         </div>
       </div>
 
-      <div className="card">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Nº OS</th>
-              <th>Cliente</th>
-              <th>Tatuador</th>
-              <th>Serviço</th>
-              <th>Valor</th>
-              <th>Status</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredOrders.map(order => (
-              <tr key={order.id}>
-                <td>#{order.id}</td>
-                <td>{order.client}</td>
-                <td>{order.artist}</td>
-                <td>{order.service}</td>
-                <td>R$ {order.value.toFixed(2)}</td>
-                <td>
-                  <span className={`badge ${order.status}`}>
-                    {order.status === 'paid' && 'Pago'}
-                    {order.status === 'partial' && 'Parcial'}
-                    {order.status === 'pending' && 'Pendente'}
-                  </span>
-                </td>
-                <td>
-                  <div className="dropdown">
-                    <button className="btn btn-secondary dropdown-toggle btn-sm" data-toggle="dropdown">
-                      Ações
-                    </button>
-                    <div className="dropdown-menu">
-                      <button 
-                        className="dropdown-item"
-                        onClick={() => {
-                          setCurrentOrder(order);
-                          setShowModal(true);
-                        }}
-                      >
-                        <i className="fas fa-edit"></i> Editar
-                      </button>
-                      <button 
-                        className="dropdown-item"
-                        onClick={() => handleGenerateReceipt(order.id)}
-                      >
-                        <i className="fas fa-receipt"></i> Recibo
-                      </button>
-                      {order.status !== 'paid' && (
-                        <button 
-                          className="dropdown-item"
-                          onClick={() => handleStatusChange(order.id, 'paid')}
-                        >
-                          <i className="fas fa-check-circle"></i> Marcar como Pago
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </td>
+      {error && <div className="alert alert-danger">{error}</div>}
+
+      <div className="orders-table-container">
+        {loading ? (
+          <p>Carregando ordens de serviço...</p>
+        ) : (
+          <table className="orders-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Cliente</th>
+                <th>Tatuador</th>
+                <th>Serviço</th>
+                <th>Valor</th>
+                <th>Status</th>
+                <th>Data</th>
+                <th>Ações</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {orders.map((order) => (
+                <tr key={order.ID_ORDEM_SERVICO}>
+                  <td>#{order.ID_ORDEM_SERVICO}</td>
+                  <td>{order.CLIENTE}</td>
+                  <td>{order.TATUADOR}</td>
+                  <td>{order.DESCRICAO_SERVICO}</td>
+                  <td>R$ {Number(order.VALOR || 0).toFixed(2)}</td>
+                  <td>
+                    <span className={`status-badge ${(order.STATUS_SERVICO || '').toLowerCase()}`}>
+                      {order.STATUS_SERVICO}
+                    </span>
+                  </td>
+                  <td>
+                    {order.DATA_CRIACAO
+                      ? new Date(order.DATA_CRIACAO).toLocaleDateString('pt-BR')
+                      : '-'}
+                  </td>
+                  <td>
+                    <button
+                      className="btn-edit"
+                      onClick={() => {
+                        setCurrentOrder(order);
+                        setShowModal(true);
+                      }}
+                    >
+                      Editar
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {showModal && (
         <div className="modal-overlay">
           <div className="modal">
-            <div className="modal-header">
-              <h4>{currentOrder ? `Editar OS #${currentOrder.id}` : 'Nova Ordem de Serviço'}</h4>
-              <button className="close-btn" onClick={() => setShowModal(false)}>
-                &times;
-              </button>
-            </div>
-            
-            <form>
-              <div className="modal-body">
-                <div className="form-row">
-                  <div className="form-group col-md-6">
-                    <label>Cliente</label>
-                    <select className="form-control" required>
+            <h3>{currentOrder ? 'Editar Ordem de Serviço' : 'Nova Ordem de Serviço'}</h3>
+            <form onSubmit={handleSave}>
+              {!currentOrder && (
+                <>
+                  <div className="form-group">
+                    <label htmlFor="ID_CLIENTE">Cliente</label>
+                    <select id="ID_CLIENTE" name="ID_CLIENTE" required>
                       <option value="">Selecione um cliente</option>
-                      <option value="1">João Silva</option>
-                      <option value="2">Ana Oliveira</option>
-                      <option value="3">Pedro Santos</option>
+                      {clients.map((c) => (
+                        <option key={c.Id} value={c.Id}>
+                          {c.NomeCompleto}
+                        </option>
+                      ))}
                     </select>
                   </div>
-                  
-                  <div className="form-group col-md-6">
-                    <label>Tatuador</label>
-                    <select className="form-control" required>
+                  <div className="form-group">
+                    <label htmlFor="ID_TATUADOR">Tatuador</label>
+                    <select id="ID_TATUADOR" name="ID_TATUADOR" required>
                       <option value="">Selecione um tatuador</option>
-                      <option value="1">Maria Souza</option>
-                      <option value="2">Carlos Lima</option>
+                      {artists.map((a) => (
+                        <option key={a.Id} value={a.Id}>
+                          {a.Nome}
+                        </option>
+                      ))}
                     </select>
                   </div>
-                </div>
-                
-                <div className="form-group">
-                  <label>Serviço</label>
-                  <input 
-                    type="text" 
-                    className="form-control" 
-                    defaultValue={currentOrder?.service || ''}
-                    required
-                  />
-                </div>
-                
-                <div className="form-row">
-                  <div className="form-group col-md-4">
-                    <label>Valor Total (R$)</label>
-                    <input 
-                      type="number" 
-                      className="form-control" 
-                      step="0.01"
-                      defaultValue={currentOrder?.value || ''}
-                      required
-                    />
-                  </div>
-                  
-                  <div className="form-group col-md-4">
-                    <label>Comissão (R$)</label>
-                    <input 
-                      type="number" 
-                      className="form-control" 
-                      step="0.01"
-                      defaultValue={currentOrder?.commission || ''}
-                      required
-                    />
-                  </div>
-                  
-                  <div className="form-group col-md-4">
-                    <label>Método de Pagamento</label>
-                    <select 
-                      className="form-control" 
-                      defaultValue={currentOrder?.paymentMethod || ''}
-                      required
-                    >
-                      <option value="">Selecione</option>
-                      <option value="Dinheiro">Dinheiro</option>
-                      <option value="Pix">Pix</option>
-                      <option value="Cartão">Cartão</option>
-                      <option value="Transferência">Transferência</option>
-                    </select>
-                  </div>
-                </div>
-                
-                <div className="form-group">
-                  <label>Observações</label>
-                  <textarea className="form-control" rows="3"></textarea>
-                </div>
+                </>
+              )}
+              <div className="form-group">
+                <label htmlFor="DESCRICAO_SERVICO">Descrição do Serviço</label>
+                <input
+                  type="text"
+                  id="DESCRICAO_SERVICO"
+                  name="DESCRICAO_SERVICO"
+                  defaultValue={currentOrder?.DESCRICAO_SERVICO || ''}
+                  required
+                />
               </div>
-              
-              <div className="modal-footer">
-                <button 
-                  type="button" 
-                  className="btn btn-secondary"
+              <div className="form-group">
+                <label htmlFor="VALOR">Valor (R$)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  id="VALOR"
+                  name="VALOR"
+                  defaultValue={currentOrder?.VALOR ?? 0}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="STATUS_SERVICO">Status</label>
+                <select
+                  id="STATUS_SERVICO"
+                  name="STATUS_SERVICO"
+                  defaultValue={currentOrder?.STATUS_SERVICO || 'Pendente'}
+                  required
+                >
+                  <option value="Pendente">Pendente</option>
+                  <option value="Parcial">Parcial</option>
+                  <option value="Pago">Pago</option>
+                  <option value="Cancelado">Cancelado</option>
+                </select>
+              </div>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-cancel"
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Salvar OS
+                <button type="submit" className="btn-save">
+                  Salvar
                 </button>
               </div>
             </form>

@@ -1,74 +1,100 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiRequest } from '../../services/api';
 import './UserManagement.css';
 
 const UserManagement = () => {
-  // Estado inicial com usuários de exemplo
-  const [users, setUsers] = useState([
-    {
-      id: 1,
-      name: 'Administrador',
-      email: 'admin@studiopiercing.com',
-      role: 'admin',
-      status: 'active',
-      lastLogin: '2023-05-15'
-    },
-    {
-      id: 2,
-      name: 'Tatuador Principal',
-      email: 'tatuador@studiopiercing.com',
-      role: 'tatuador',
-      status: 'active',
-      lastLogin: '2023-05-14'
-    },
-    {
-      id: 3,
-      name: 'Atendente',
-      email: 'atendente@studiopiercing.com',
-      role: 'recepcao',
-      status: 'inactive',
-      lastLogin: '2023-05-10'
-    }
-  ]);
-
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Filtra usuários por termo de busca
-  const filteredUsers = users.filter(user =>
-    user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const fetchUsers = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const data = await apiRequest('/Usuario/RetornaTodosUsuarios');
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'Erro ao carregar usuários');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  // Manipuladores de eventos
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
 
-  const handleSaveUser = (e) => {
+  const filteredUsers = users.filter((user) => {
+    const fullName = `${user.NOME_USUARIO || ''} ${user.SOBRENOME_USUARIO || ''}`.toLowerCase();
+    const login = (user.LOGIN_USUARIO || '').toLowerCase();
+    const term = searchTerm.toLowerCase();
+    return fullName.includes(term) || login.includes(term);
+  });
+
+  const handleSaveUser = async (e) => {
     e.preventDefault();
     const formData = new FormData(e.target);
-    
-    const userData = {
-      id: currentUser?.id || Math.max(...users.map(u => u.id), 0) + 1,
-      name: formData.get('name'),
-      email: formData.get('email'),
-      role: formData.get('role'),
-      status: formData.get('status'),
-      lastLogin: currentUser?.lastLogin || new Date().toISOString().split('T')[0]
+
+    const payload = {
+      NOME_USUARIO: formData.get('NOME_USUARIO'),
+      SOBRENOME_USUARIO: formData.get('SOBRENOME_USUARIO'),
+      DATA_NASC_USUARIO: formData.get('DATA_NASC_USUARIO') || new Date().toISOString(),
+      CPF_USUARIO: formData.get('CPF_USUARIO'),
+      RG_USUARIO: formData.get('RG_USUARIO'),
+      LOGIN_USUARIO: formData.get('LOGIN_USUARIO'),
+      SENHA_USUARIO: formData.get('SENHA_USUARIO'),
     };
 
-    if (currentUser) {
-      setUsers(users.map(user =>
-        user.id === currentUser.id ? userData : user
-      ));
-    } else {
-      setUsers([...users, userData]);
+    try {
+      setError('');
+      if (currentUser) {
+        await apiRequest('/Usuario/EditarUsuario', {
+          method: 'PUT',
+          body: JSON.stringify({
+            ID_USUARIO: currentUser.ID_USUARIO,
+            ...payload,
+          }),
+        });
+      } else {
+        await apiRequest('/Usuario/CriaUsuario', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
+      setShowModal(false);
+      await fetchUsers();
+    } catch (err) {
+      setError(err.message || 'Erro ao salvar usuário');
     }
-
-    setShowModal(false);
   };
 
-  const handleDeleteUser = (userId) => {
-    if (window.confirm('Tem certeza que deseja remover este usuário?')) {
-      setUsers(users.filter(user => user.id !== userId));
+  const handleToggleStatus = async (user) => {
+    const isAtivo = (user.STATUS_USUARIO || '').toLowerCase() === 'ativo';
+    const endpoint = isAtivo
+      ? `/Usuario/SairUsuario?idUsuario=${user.ID_USUARIO}`
+      : `/Usuario/AtualizaUsuarioAtivo?idUsuario=${user.ID_USUARIO}`;
+    try {
+      setError('');
+      await apiRequest(endpoint, { method: 'PUT' });
+      await fetchUsers();
+    } catch (err) {
+      setError(err.message || 'Erro ao atualizar status');
+    }
+  };
+
+  const handleDeleteUser = async (userId) => {
+    if (!window.confirm('Tem certeza que deseja remover este usuário?')) return;
+    try {
+      setError('');
+      await apiRequest(`/Usuario/DeletaUsuario?idUsuario=${userId}`, {
+        method: 'DELETE',
+      });
+      await fetchUsers();
+    } catch (err) {
+      setError(err.message || 'Erro ao remover usuário');
     }
   };
 
@@ -96,117 +122,151 @@ const UserManagement = () => {
         </div>
       </div>
 
+      {error && <div className="alert alert-danger">{error}</div>}
+
       <div className="user-table-container">
-        <table className="user-table">
-          <thead>
-            <tr>
-              <th>Nome</th>
-              <th>Email</th>
-              <th>Tipo</th>
-              <th>Status</th>
-              <th>Último Login</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredUsers.map(user => (
-              <tr key={user.id}>
-                <td>{user.name}</td>
-                <td>{user.email}</td>
-                <td>
-                  <span className={`user-role ${user.role}`}>
-                    {user.role === 'admin' && 'Administrador'}
-                    {user.role === 'tatuador' && 'Tatuador'}
-                    {user.role === 'recepcao' && 'Atendente'}
-                  </span>
-                </td>
-                <td>
-                  <span className={`user-status ${user.status}`}>
-                    {user.status === 'active' ? 'Ativo' : 'Inativo'}
-                  </span>
-                </td>
-                <td>{user.lastLogin}</td>
-                <td className="actions">
-                  <button
-                    className="edit-button"
-                    onClick={() => {
-                      setCurrentUser(user);
-                      setShowModal(true);
-                    }}
-                  >
-                    Editar
-                  </button>
-                  <button
-                    className="delete-button"
-                    onClick={() => handleDeleteUser(user.id)}
-                  >
-                    Remover
-                  </button>
-                </td>
+        {loading ? (
+          <p>Carregando usuários...</p>
+        ) : (
+          <table className="user-table">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Login</th>
+                <th>CPF</th>
+                <th>Status</th>
+                <th>Último Login</th>
+                <th>Ações</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filteredUsers.map((user) => {
+                const isAtivo = (user.STATUS_USUARIO || '').toLowerCase() === 'ativo';
+                return (
+                  <tr key={user.ID_USUARIO}>
+                    <td>{`${user.NOME_USUARIO || ''} ${user.SOBRENOME_USUARIO || ''}`.trim()}</td>
+                    <td>{user.LOGIN_USUARIO}</td>
+                    <td>{user.CPF_USUARIO}</td>
+                    <td>
+                      <span
+                        className={`status-badge ${isAtivo ? 'active' : 'inactive'}`}
+                        style={{ cursor: 'pointer' }}
+                        onClick={() => handleToggleStatus(user)}
+                        title="Clique para alternar status"
+                      >
+                        {user.STATUS_USUARIO || 'Inativo'}
+                      </span>
+                    </td>
+                    <td>
+                      {user.ULTIMO_LOGIN
+                        ? new Date(user.ULTIMO_LOGIN).toLocaleDateString('pt-BR')
+                        : '-'}
+                    </td>
+                    <td>
+                      <div className="action-buttons">
+                        <button
+                          className="edit-button"
+                          onClick={() => {
+                            setCurrentUser(user);
+                            setShowModal(true);
+                          }}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          className="delete-button"
+                          onClick={() => handleDeleteUser(user.ID_USUARIO)}
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
 
-      {/* Modal para adicionar/editar usuário */}
       {showModal && (
-        <div className="user-modal-overlay">
-          <div className="user-modal">
-            <div className="modal-header">
-              <h3>{currentUser ? 'Editar Usuário' : 'Novo Usuário'}</h3>
-              <button
-                className="close-button"
-                onClick={() => setShowModal(false)}
-              >
-                &times;
-              </button>
-            </div>
+        <div className="modal-overlay">
+          <div className="modal">
+            <h3>{currentUser ? 'Editar Usuário' : 'Novo Usuário'}</h3>
             <form onSubmit={handleSaveUser}>
               <div className="form-group">
-                <label htmlFor="name">Nome Completo</label>
+                <label htmlFor="NOME_USUARIO">Nome</label>
                 <input
                   type="text"
-                  id="name"
-                  name="name"
-                  defaultValue={currentUser?.name || ''}
+                  id="NOME_USUARIO"
+                  name="NOME_USUARIO"
+                  defaultValue={currentUser?.NOME_USUARIO || ''}
                   required
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="email">Email</label>
+                <label htmlFor="SOBRENOME_USUARIO">Sobrenome</label>
                 <input
-                  type="email"
-                  id="email"
-                  name="email"
-                  defaultValue={currentUser?.email || ''}
+                  type="text"
+                  id="SOBRENOME_USUARIO"
+                  name="SOBRENOME_USUARIO"
+                  defaultValue={currentUser?.SOBRENOME_USUARIO || ''}
                   required
                 />
               </div>
               <div className="form-group">
-                <label htmlFor="role">Tipo de Usuário</label>
-                <select
-                  id="role"
-                  name="role"
-                  defaultValue={currentUser?.role || 'recepcao'}
+                <label htmlFor="DATA_NASC_USUARIO">Data de Nascimento</label>
+                <input
+                  type="date"
+                  id="DATA_NASC_USUARIO"
+                  name="DATA_NASC_USUARIO"
+                  defaultValue={
+                    currentUser?.DATA_NASC_USUARIO
+                      ? currentUser.DATA_NASC_USUARIO.split('T')[0]
+                      : ''
+                  }
                   required
-                >
-                  <option value="admin">Administrador</option>
-                  <option value="tatuador">Tatuador</option>
-                  <option value="recepcao">Atendente</option>
-                </select>
+                />
               </div>
               <div className="form-group">
-                <label htmlFor="status">Status</label>
-                <select
-                  id="status"
-                  name="status"
-                  defaultValue={currentUser?.status || 'active'}
+                <label htmlFor="CPF_USUARIO">CPF</label>
+                <input
+                  type="text"
+                  id="CPF_USUARIO"
+                  name="CPF_USUARIO"
+                  defaultValue={currentUser?.CPF_USUARIO || ''}
                   required
-                >
-                  <option value="active">Ativo</option>
-                  <option value="inactive">Inativo</option>
-                </select>
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="RG_USUARIO">RG</label>
+                <input
+                  type="text"
+                  id="RG_USUARIO"
+                  name="RG_USUARIO"
+                  defaultValue={currentUser?.RG_USUARIO || ''}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="LOGIN_USUARIO">Login</label>
+                <input
+                  type="text"
+                  id="LOGIN_USUARIO"
+                  name="LOGIN_USUARIO"
+                  defaultValue={currentUser?.LOGIN_USUARIO || ''}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="SENHA_USUARIO">Senha</label>
+                <input
+                  type="password"
+                  id="SENHA_USUARIO"
+                  name="SENHA_USUARIO"
+                  defaultValue={currentUser?.SENHA_USUARIO || ''}
+                  required
+                />
               </div>
               <div className="modal-actions">
                 <button

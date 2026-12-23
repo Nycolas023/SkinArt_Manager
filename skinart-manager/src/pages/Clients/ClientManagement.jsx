@@ -1,180 +1,217 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { apiRequest } from '../../services/api';
 import './ClientManagement.css';
 
 function ClientManagement({ userRole }) {
-  const [clients, setClients] = useState([
-    { id: 1, name: 'João Silva', email: 'joao@email.com', phone: '(11) 99999-9999', birthDate: '15/05/1990', tattoos: 3 },
-    { id: 2, name: 'Maria Souza', email: 'maria@email.com', phone: '(11) 98888-8888', birthDate: '22/08/1985', tattoos: 5 },
-    { id: 3, name: 'Carlos Oliveira', email: 'carlos@email.com', phone: '(11) 97777-7777', birthDate: '10/12/1992', tattoos: 2 },
-  ]);
-  
+  const [clients, setClients] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [currentClient, setCurrentClient] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+
+  const fetchClients = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const query = searchTerm ? `?searchTerm=${encodeURIComponent(searchTerm)}` : '';
+      const data = await apiRequest(`/Cliente${query}`);
+      setClients(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(err.message || 'Erro ao carregar clientes');
+    } finally {
+      setLoading(false);
+    }
+  }, [searchTerm]);
+
+  useEffect(() => {
+    fetchClients();
+  }, [fetchClients]);
 
   const handleEdit = (client) => {
     setCurrentClient(client);
     setShowModal(true);
   };
 
-  const handleDelete = (id) => {
-    if (window.confirm('Tem certeza que deseja excluir este cliente?')) {
-      setClients(clients.filter(client => client.id !== id));
+  const handleDelete = async (id) => {
+    if (!window.confirm('Tem certeza que deseja excluir este cliente?')) return;
+    try {
+      setError('');
+      await apiRequest(`/Cliente/${id}`, { method: 'DELETE' });
+      await fetchClients();
+    } catch (err) {
+      setError(err.message || 'Erro ao excluir cliente');
     }
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    // Lógica para salvar o cliente
-    setShowModal(false);
-  };
+    const formData = new FormData(e.target);
+    const dataNasc = formData.get('DataNascimento');
 
-  const filteredClients = clients.filter(client =>
-    client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    client.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    client.phone.includes(searchTerm)
-  );
+    const payload = {
+      NomeCompleto: formData.get('NomeCompleto'),
+      Email: formData.get('Email'),
+      Telefone: formData.get('Telefone'),
+      DataNascimento: dataNasc || null,
+      Observacoes: formData.get('Observacoes') || null,
+    };
+
+    try {
+      setError('');
+      if (currentClient) {
+        await apiRequest(`/Cliente/${currentClient.Id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ Id: currentClient.Id, ...payload }),
+        });
+      } else {
+        await apiRequest('/Cliente', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
+      setShowModal(false);
+      await fetchClients();
+    } catch (err) {
+      setError(err.message || 'Erro ao salvar cliente');
+    }
+  };
 
   return (
     <div className="client-management">
       <div className="page-header">
-        <h3>Gerenciamento de Clientes</h3>
-        <button 
-          className="btn btn-primary"
-          onClick={() => {
-            setCurrentClient(null);
-            setShowModal(true);
-          }}
-        >
-          <i className="fas fa-plus"></i> Novo Cliente
-        </button>
-      </div>
-      
-      <div className="card">
-        <div className="search-bar">
+        <h2>Gerenciamento de Clientes</h2>
+        <div className="header-actions">
           <input
             type="text"
-            placeholder="Pesquisar clientes..."
+            placeholder="Buscar cliente..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="form-control"
+            className="search-input"
           />
+          <button
+            className="btn-primary"
+            onClick={() => {
+              setCurrentClient(null);
+              setShowModal(true);
+            }}
+          >
+            + Novo Cliente
+          </button>
         </div>
-        
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Nome</th>
-              <th>E-mail</th>
-              <th>Telefone</th>
-              <th>Data Nasc.</th>
-              <th>Tatuagens</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredClients.map(client => (
-              <tr key={client.id}>
-                <td>{client.name}</td>
-                <td>{client.email}</td>
-                <td>{client.phone}</td>
-                <td>{client.birthDate}</td>
-                <td>{client.tattoos}</td>
-                <td>
-                  <button 
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => handleEdit(client)}
-                  >
-                    <i className="fas fa-edit me-2"></i> Editar
-                  </button>
-                  <button 
-                    className="btn btn-danger btn-sm ms-2"
-                    onClick={() => handleDelete(client.id)}
-                  >
-                    <i className="fas fa-trash me-2"></i> Excluir
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
-      
+
+      {error && <div className="alert alert-danger">{error}</div>}
+
+      <div className="clients-table-container">
+        {loading ? (
+          <p>Carregando clientes...</p>
+        ) : (
+          <table className="clients-table">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>E-mail</th>
+                <th>Telefone</th>
+                <th>Data Nasc.</th>
+                <th>Observações</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clients.map((client) => (
+                <tr key={client.Id}>
+                  <td>{client.NomeCompleto}</td>
+                  <td>{client.Email}</td>
+                  <td>{client.Telefone}</td>
+                  <td>
+                    {client.DataNascimento
+                      ? new Date(client.DataNascimento).toLocaleDateString('pt-BR')
+                      : '-'}
+                  </td>
+                  <td>{client.Observacoes || '-'}</td>
+                  <td>
+                    <button className="btn-edit" onClick={() => handleEdit(client)}>
+                      Editar
+                    </button>
+                    {userRole === 'admin' && (
+                      <button className="btn-delete" onClick={() => handleDelete(client.Id)}>
+                        Excluir
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
       {showModal && (
         <div className="modal-overlay">
           <div className="modal">
-            <div className="modal-header">
-              <h4>{currentClient ? 'Editar Cliente' : 'Novo Cliente'}</h4>
-              <button 
-                className="close-btn"
-                onClick={() => setShowModal(false)}
-              >
-                &times;
-              </button>
-            </div>
-            
+            <h3>{currentClient ? 'Editar Cliente' : 'Novo Cliente'}</h3>
             <form onSubmit={handleSave}>
-              <div className="modal-body">
-                <div className="form-group">
-                  <label>Nome Completo</label>
-                  <input 
-                    type="text" 
-                    className="form-control" 
-                    defaultValue={currentClient?.name || ''}
-                    required
-                  />
-                </div>
-                
-                <div className="form-row">
-                  <div className="form-group col-md-6">
-                    <label>E-mail</label>
-                    <input 
-                      type="email" 
-                      className="form-control" 
-                      defaultValue={currentClient?.email || ''}
-                      required
-                    />
-                  </div>
-                  
-                  <div className="form-group col-md-6">
-                    <label>Telefone</label>
-                    <input 
-                      type="tel" 
-                      className="form-control" 
-                      defaultValue={currentClient?.phone || ''}
-                      required
-                    />
-                  </div>
-                </div>
-                
-                <div className="form-group">
-                  <label>Data de Nascimento</label>
-                  <input 
-                    type="date" 
-                    className="form-control" 
-                    defaultValue={currentClient?.birthDate || ''}
-                    required
-                  />
-                </div>
-                
-                <div className="form-group">
-                  <label>Observações</label>
-                  <textarea 
-                    className="form-control" 
-                    rows="3"
-                  ></textarea>
-                </div>
+              <div className="form-group">
+                <label htmlFor="NomeCompleto">Nome Completo</label>
+                <input
+                  type="text"
+                  id="NomeCompleto"
+                  name="NomeCompleto"
+                  defaultValue={currentClient?.NomeCompleto || ''}
+                  required
+                />
               </div>
-              
-              <div className="modal-footer">
-                <button 
-                  type="button" 
-                  className="btn btn-secondary"
+              <div className="form-group">
+                <label htmlFor="Email">E-mail</label>
+                <input
+                  type="email"
+                  id="Email"
+                  name="Email"
+                  defaultValue={currentClient?.Email || ''}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="Telefone">Telefone</label>
+                <input
+                  type="text"
+                  id="Telefone"
+                  name="Telefone"
+                  defaultValue={currentClient?.Telefone || ''}
+                  required
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="DataNascimento">Data de Nascimento</label>
+                <input
+                  type="date"
+                  id="DataNascimento"
+                  name="DataNascimento"
+                  defaultValue={
+                    currentClient?.DataNascimento
+                      ? currentClient.DataNascimento.split('T')[0]
+                      : ''
+                  }
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="Observacoes">Observações</label>
+                <textarea
+                  id="Observacoes"
+                  name="Observacoes"
+                  defaultValue={currentClient?.Observacoes || ''}
+                />
+              </div>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="btn-cancel"
                   onClick={() => setShowModal(false)}
                 >
                   Cancelar
                 </button>
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn-save">
                   Salvar
                 </button>
               </div>
